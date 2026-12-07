@@ -10,5 +10,7 @@
     <RootNamespace>PortariaQuintaDeTambore</RootNamespace>
     <Version>0.1.0</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="OpenCvSharp4.Windows" Version="4.14.0.20261127" />
+  </ItemGroup>
 </Project>
-
