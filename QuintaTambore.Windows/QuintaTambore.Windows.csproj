@@ -12,5 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="OpenCvSharp4.Windows" Version="4.14.0.20261127" />
+    <EmbeddedResource Include="models\face_detection_yunet_2023mar.onnx" LogicalName="facial.yunet.onnx" Condition="Exists('models\face_detection_yunet_2023mar.onnx')" />
+    <EmbeddedResource Include="models\face_recognition_sface_2021dec.onnx" LogicalName="facial.sface.onnx" Condition="Exists('models\face_recognition_sface_2021dec.onnx')" />
   </ItemGroup>
 </Project>
