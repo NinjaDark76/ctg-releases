@@ -19,7 +19,7 @@ jobs:
       - name: Set version
         shell: pwsh
         run: |
-          if ("${{ github.ref_type }}" -eq "tag") { $version = "${{ github.ref_name }}".TrimStart('v') } else { $version = "0.1.0" }
+          if ("${{ github.ref_type }}" -eq "tag") { $version = "${{ github.ref_name }}".TrimStart('v') } else { $version = "0.1.$env:GITHUB_RUN_NUMBER" }
           "VERSION=$version" >> $env:GITHUB_ENV
       - name: Publish app payload
         run: dotnet publish QuintaTambore.Windows/QuintaTambore.Windows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish/app
