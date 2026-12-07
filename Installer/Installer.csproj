@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Instalar-Portaria-Quinta-de-Tambore</AssemblyName>
+    <Version>0.1.0</Version>
+    <AppPayload Condition="'$(AppPayload)' == ''">..\work\publish\PortariaQuintaDeTambore.exe</AppPayload>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(AppPayload)" LogicalName="portaria.payload.exe" />
+  </ItemGroup>
+</Project>
+
