@@ -1,20 +1,34 @@
 using OpenCvSharp;
 using OpenCvSharp.Dnn;
 using CvSize = OpenCvSharp.Size;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace PortariaQuintaDeTambore;
 
 /// <summary>Local face detection and feature comparison for the gate camera.</summary>
 internal sealed class FaceScanner : IDisposable
 {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetShortPathName(string longPath, StringBuilder shortPath, uint bufferLength);
+
     private readonly FaceDetectorYN detector;
     private readonly Net recognizer;
     private readonly Dictionary<string, float[]> enrolled = new(StringComparer.OrdinalIgnoreCase);
 
     public FaceScanner(string detectorPath, string recognizerPath)
     {
-        detector = FaceDetectorYN.Create(detectorPath, "", new CvSize(320, 320), .75f, .3f, 5000);
-        recognizer = Net.ReadNetFromONNX(recognizerPath) ?? throw new InvalidOperationException("Não foi possível carregar o modelo facial.");
+        // OpenCV's native loader may misread UTF-8 paths on Windows when the Windows
+        // account folder contains accents (for example, C:\Users\Usuário).
+        detector = FaceDetectorYN.Create(NativePath(detectorPath), "", new CvSize(320, 320), .75f, .3f, 5000);
+        recognizer = Net.ReadNetFromONNX(NativePath(recognizerPath)) ?? throw new InvalidOperationException("Não foi possível carregar o modelo facial.");
+    }
+
+    private static string NativePath(string path)
+    {
+        var buffer = new StringBuilder(1024);
+        var length = GetShortPathName(path, buffer, (uint)buffer.Capacity);
+        return length > 0 && length < buffer.Capacity ? buffer.ToString() : path;
     }
 
     public bool AddProfile(string key, Mat reference)
