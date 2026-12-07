@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+.vs/
+publish/
+work/
+outputs/*.exe
+outputs/*.zip
+*.user
+*.suo
+
