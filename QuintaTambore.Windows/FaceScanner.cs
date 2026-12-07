@@ -27,8 +27,12 @@ internal sealed class FaceScanner : IDisposable
     private static string NativePath(string path)
     {
         var buffer = new StringBuilder(1024);
-        var length = GetShortPathName(path, buffer, (uint)buffer.Capacity);
-        return length > 0 && length < buffer.Capacity ? buffer.ToString() : path;
+        var folder = Path.GetDirectoryName(path);
+        var file = Path.GetFileName(path);
+        if (string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(file)) return path;
+        var length = GetShortPathName(folder, buffer, (uint)buffer.Capacity);
+        // Keep the original .onnx filename: Windows 8.3 aliases truncate its 4-letter extension.
+        return length > 0 && length < buffer.Capacity ? Path.Combine(buffer.ToString(), file) : path;
     }
 
     public bool AddProfile(string key, Mat reference)
