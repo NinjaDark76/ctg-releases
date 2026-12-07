@@ -28,8 +28,7 @@ internal sealed class FaceScanner : IDisposable
     public (string? Key, Mat Preview, bool HasFace) Scan(Mat frame)
     {
         var preview = frame.Clone();
-        using var small = new Mat();
-        Cv2.Resize(frame, small, new CvSize(320, 320));
+        using var small = ToSquare(frame);
         using var faces = new Mat();
         detector.Detect(small, faces);
         if (faces.Empty() || faces.Rows == 0) return (null, preview, false);
@@ -40,12 +39,6 @@ internal sealed class FaceScanner : IDisposable
         for (var row = 0; row < faceCount; row++)
         {
             using var face = faces.Row(row);
-            var x = (int)(face.At<float>(0, 0) * frame.Width / 320f);
-            var y = (int)(face.At<float>(0, 1) * frame.Height / 320f);
-            var w = (int)(face.At<float>(0, 2) * frame.Width / 320f);
-            var h = (int)(face.At<float>(0, 3) * frame.Height / 320f);
-            Cv2.Rectangle(preview, new Rect(Math.Clamp(x, 0, frame.Width - 1), Math.Clamp(y, 0, frame.Height - 1), Math.Clamp(w, 1, frame.Width - Math.Clamp(x, 0, frame.Width - 1)), Math.Clamp(h, 1, frame.Height - Math.Clamp(y, 0, frame.Height - 1))), Scalar.LimeGreen, 2);
-
             var query = FeatureFromDetection(small, face);
             if (query is null) continue;
             foreach (var pair in enrolled)
@@ -59,8 +52,7 @@ internal sealed class FaceScanner : IDisposable
 
     private float[]? Feature(Mat image)
     {
-        using var small = new Mat();
-        Cv2.Resize(image, small, new CvSize(320, 320));
+        using var small = ToSquare(image);
         using var faces = new Mat();
         detector.Detect(small, faces);
         if (faces.Empty() || faces.Rows == 0) return null;
@@ -68,19 +60,37 @@ internal sealed class FaceScanner : IDisposable
         return FeatureFromDetection(small, face);
     }
 
+    private static Mat ToSquare(Mat image)
+    {
+        var scale = Math.Min(320d / image.Width, 320d / image.Height);
+        var width = Math.Max(1, (int)Math.Round(image.Width * scale));
+        var height = Math.Max(1, (int)Math.Round(image.Height * scale));
+        using var resized = new Mat();
+        Cv2.Resize(image, resized, new CvSize(width, height));
+        var square = new Mat(new CvSize(320, 320), image.Type(), Scalar.Black);
+        using var roi = new Mat(square, new Rect((320 - width) / 2, (320 - height) / 2, width, height));
+        resized.CopyTo(roi);
+        return square;
+    }
+
     private float[]? FeatureFromDetection(Mat image, Mat face)
     {
         try
         {
-            // Align using the two eye landmarks and nose from YuNet before SFace.
+            // Align all five YuNet landmarks to SFace's 112x112 reference geometry.
             var source = new[]
             {
                 new Point2f(face.At<float>(0, 4), face.At<float>(0, 5)),
                 new Point2f(face.At<float>(0, 6), face.At<float>(0, 7)),
-                new Point2f(face.At<float>(0, 8), face.At<float>(0, 9))
+                new Point2f(face.At<float>(0, 8), face.At<float>(0, 9)),
+                new Point2f(face.At<float>(0, 10), face.At<float>(0, 11)),
+                new Point2f(face.At<float>(0, 12), face.At<float>(0, 13))
             };
-            var target = new[] { new Point2f(38.3f, 51.7f), new Point2f(73.5f, 51.5f), new Point2f(56f, 71.7f) };
-            using var transform = Cv2.GetAffineTransform(source, target);
+            var target = new[] { new Point2f(38.2946f,51.6963f), new Point2f(73.5318f,51.5014f), new Point2f(56.0252f,71.7366f), new Point2f(41.5493f,92.3655f), new Point2f(70.7299f,92.2041f) };
+            var mx=source.Average(p=>(double)p.X);var my=source.Average(p=>(double)p.Y);var tx=target.Average(p=>(double)p.X);var ty=target.Average(p=>(double)p.Y);double aa=0,bb=0,denom=0;
+            for(var i=0;i<source.Length;i++){var sx=source[i].X-mx;var sy=source[i].Y-my;var ux=target[i].X-tx;var uy=target[i].Y-ty;aa+=sx*ux+sy*uy;bb+=sx*uy-sy*ux;denom+=sx*sx+sy*sy;}
+            if(denom<1e-6)return null;aa/=denom;bb/=denom;
+            using var transform = new Mat(2,3,MatType.CV_64FC1,Scalar.All(0));transform.Set(0,0,aa);transform.Set(0,1,-bb);transform.Set(0,2,tx-aa*mx+bb*my);transform.Set(1,0,bb);transform.Set(1,1,aa);transform.Set(1,2,ty-bb*mx-aa*my);
             using var aligned = new Mat();
             Cv2.WarpAffine(image, aligned, transform, new CvSize(112, 112));
             using var blob = CvDnn.BlobFromImage(aligned, 1.0, new CvSize(112, 112), new Scalar(), true, false);
