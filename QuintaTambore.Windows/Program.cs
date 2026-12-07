@@ -107,7 +107,7 @@ public sealed class MainForm : Form
     {
         try
         {
-            using var client=new HttpClient();client.DefaultRequestHeaders.UserAgent.ParseAdd("QuintaDeTambore/1.0");
+            using var client=new HttpClient{Timeout=TimeSpan.FromMinutes(30)};client.DefaultRequestHeaders.UserAgent.ParseAdd("QuintaDeTambore/1.0");
             using var response=await client.GetAsync("https://api.github.com/repos/NinjaDark76/ctg-releases/releases/latest");
             if(!response.IsSuccessStatusCode){MessageBox.Show("Não foi possível consultar as atualizações. Tente novamente mais tarde.");return;}
             using var json=System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -118,10 +118,25 @@ public sealed class MainForm : Form
             if(asset.ValueKind==System.Text.Json.JsonValueKind.Undefined){MessageBox.Show("A nova versão foi encontrada, mas o instalador ainda está sendo preparado pelo GitHub.");return;}
             var url=asset.GetProperty("browser_download_url").GetString();
             if(MessageBox.Show($"A versão {tag} está disponível. Baixar e iniciar o instalador agora?","Atualização disponível",MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
-            var updatePath=Path.Combine(Path.GetTempPath(),"Instalar-Portaria-Quinta-de-Tambore.exe");var bytes=await client.GetByteArrayAsync(url!);await File.WriteAllBytesAsync(updatePath,bytes);
-            Process.Start(new ProcessStartInfo(updatePath){UseShellExecute=true});
+            if(string.IsNullOrWhiteSpace(url)){MessageBox.Show("O GitHub não informou o endereço do instalador.","Atualização",MessageBoxButtons.OK,MessageBoxIcon.Error);return;}
+            var updatePath=Path.Combine(Path.GetTempPath(),$"Instalar-Portaria-Quinta-de-Tambore-{tag}.exe");
+            using var progress=new UpdateProgressForm();progress.Show(this);progress.Refresh();
+            try
+            {
+                using var downloadResponse=await client.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,progress.Cancellation.Token);downloadResponse.EnsureSuccessStatusCode();
+                var expected=downloadResponse.Content.Headers.ContentLength;await using var input=await downloadResponse.Content.ReadAsStreamAsync(progress.Cancellation.Token);await using var output=new FileStream(updatePath,FileMode.Create,FileAccess.Write,FileShare.None,81920,true);var buffer=new byte[81920];long received=0;int count;
+                while((count=await input.ReadAsync(buffer,progress.Cancellation.Token))>0){await output.WriteAsync(buffer.AsMemory(0,count),progress.Cancellation.Token);received+=count;progress.SetProgress(received,expected);}
+                await output.FlushAsync(progress.Cancellation.Token);
+                if(received<1||(expected.HasValue&&received!=expected.Value))throw new IOException("O download terminou incompleto. Tente novamente.");
+            }
+            catch(OperationCanceledException){if(File.Exists(updatePath))File.Delete(updatePath);progress.Close();MessageBox.Show("Download cancelado.","Atualização",MessageBoxButtons.OK,MessageBoxIcon.Information);return;}
+            catch{if(File.Exists(updatePath))File.Delete(updatePath);throw;}
+            progress.Close();
+            var started=Process.Start(new ProcessStartInfo{FileName=updatePath,UseShellExecute=true,Verb="open",WorkingDirectory=Path.GetTempPath()});
+            if(started is null)throw new InvalidOperationException("O Windows não iniciou o instalador. Baixe-o manualmente na página de Releases do GitHub.");
+            MessageBox.Show("Download concluído. O instalador foi aberto. Siga as instruções na janela dele para concluir a atualização.","Atualização",MessageBoxButtons.OK,MessageBoxIcon.Information);
         }
-        catch(Exception ex){MessageBox.Show("Falha ao verificar atualização: "+ex.Message);}
+        catch(Exception ex){MessageBox.Show("Não foi possível concluir a atualização. Confira sua conexão e tente novamente.\n\nDetalhes: "+ex.Message,"Atualização",MessageBoxButtons.OK,MessageBoxIcon.Error);}
     }
     void AddNav(Control host,string text,Action action) { var b=new Button{Text=text,FlatStyle=FlatStyle.Flat,Width=104,Height=38,ForeColor=Color.FromArgb(83,101,120),BackColor=Color.White,Cursor=Cursors.Hand,Margin=new Padding(3,2,3,2)};b.FlatAppearance.BorderSize=0;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(236,243,248);b.Click+=(_,_)=>action();host.Controls.Add(b); }
     void ClearContent(string title,string sub) { contentLayout=null;content.Controls.Clear();Label(content,title,0,0,24,navy,true);Label(content,sub,0,40,10,Color.Gray); }
@@ -297,6 +312,26 @@ public sealed class MainForm : Form
     TextBox Input(Control host,string label,int x,int y,string placeholder){Label(host,label,x,y,9,Color.FromArgb(66,83,101),true);var t=new TextBox{Left=x,Top=y+22,Width=Math.Min(360,host.Width-x-38),Height=29,Text=placeholder=="Nome"?"": "",Font=new Font("Segoe UI",10)};host.Controls.Add(t);return t;}
     ComboBox Drop(Control host,string label,int x,int y,string[] values){Label(host,label,x,y,9,Color.FromArgb(66,83,101),true);var c=new ComboBox{Left=x,Top=y+22,Width=Math.Min(360,host.Width-x-38),DropDownStyle=ComboBoxStyle.DropDownList,Font=new Font("Segoe UI",10)};c.Items.AddRange(values);if(c.Items.Count>0)c.SelectedIndex=0;host.Controls.Add(c);return c;}
     void Button(Control host,string text,int x,int y,Color color,Action action){var b=new Button{Text=text,Left=x,Top=y,Width=150,Height=42,BackColor=color,ForeColor=Color.White,FlatStyle=FlatStyle.Flat,Font=new Font("Segoe UI",9,FontStyle.Bold),Cursor=Cursors.Hand};b.FlatAppearance.BorderSize=0;b.Click+=(_,_)=>action();host.Controls.Add(b);}
+}
+
+public sealed class UpdateProgressForm : Form
+{
+    readonly Label status=new(){Left=22,Top=24,Width=430,Height=42,Text="Conectando ao GitHub para baixar a atualização...",AutoEllipsis=true};
+    readonly ProgressBar progress=new(){Left=22,Top=78,Width=430,Height=22,Style=ProgressBarStyle.Marquee,MarqueeAnimationSpeed=24};
+    public CancellationTokenSource Cancellation {get;}=new();
+    public UpdateProgressForm()
+    {
+        Text="Atualizando Portaria";Width=500;Height=205;MinimumSize=new Size(500,205);MaximumSize=new Size(500,205);StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;ControlBox=false;BackColor=Color.White;Font=new Font("Segoe UI",9);
+        var title=new Label{Text="Baixando a atualização",Left=22,Top=16,Width=430,Font=new Font("Segoe UI",12,FontStyle.Bold),ForeColor=Color.FromArgb(27,53,78)};Controls.AddRange([title,status,progress]);
+        var cancel=new Button{Text="CANCELAR",Left=337,Top=116,Width=115,Height=36,FlatStyle=FlatStyle.Flat,ForeColor=Color.FromArgb(83,101,120),BackColor=Color.FromArgb(243,246,249)};cancel.Click+=(_,_)=>{cancel.Enabled=false;status.Text="Cancelando download...";Cancellation.Cancel();};Controls.Add(cancel);
+    }
+    public void SetProgress(long received,long? total)
+    {
+        if(IsDisposed)return;if(InvokeRequired){BeginInvoke(()=>SetProgress(received,total));return;}
+        if(total is >0){progress.Style=ProgressBarStyle.Continuous;progress.Value=(int)Math.Clamp(received*100/total.Value,0,100);status.Text=$"Baixado {FormatSize(received)} de {FormatSize(total.Value)} ({progress.Value}%).";}
+        else{progress.Style=ProgressBarStyle.Marquee;status.Text=$"Baixado {FormatSize(received)}. Aguarde enquanto o arquivo é recebido.";}
+    }
+    static string FormatSize(long bytes)=>$"{bytes/1024d/1024d:0.0} MB";
 }
 
 public sealed class CameraCaptureForm : Form
