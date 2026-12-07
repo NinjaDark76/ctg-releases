@@ -16,6 +16,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Download official face models
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force QuintaTambore.Windows/models | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/opencv/opencv_zoo/raw/refs/heads/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx" -OutFile "QuintaTambore.Windows/models/face_detection_yunet_2023mar.onnx"
+          Invoke-WebRequest -Uri "https://github.com/opencv/opencv_zoo/raw/refs/heads/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx" -OutFile "QuintaTambore.Windows/models/face_recognition_sface_2021dec.onnx"
       - name: Set version
         shell: pwsh
         run: |
@@ -33,4 +39,3 @@ jobs:
           overwrite_files: true
           generate_release_notes: true
           files: publish/installer/Instalar-Portaria-Quinta-de-Tambore.exe
-
