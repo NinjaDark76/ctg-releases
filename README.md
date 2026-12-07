@@ -19,7 +19,7 @@ Baixe `Instalar-Portaria-Quinta-de-Tambore.exe` na página Releases e execute. O
 
 ## Limitações desta versão
 
-- A captura de imagem usa webcam local compatível com a interface legada VFW do Windows. Não há suporte RTSP/IP CCTV implementado.
+- A captura tenta webcam local compatível com a interface VFW do Windows e oferece alternativa para abrir o app Câmera do Windows e carregar a foto salva. Alguns dispositivos não aparecem pela interface VFW. Não há suporte RTSP/IP CCTV implementado.
 - A tela permite identificação manual com foto de referência. Não existe reconhecimento biométrico facial nem comparação automática.
 - WhatsApp abre uma conversa via `wa.me`; não envia mensagens automaticamente pela API oficial.
 - E-mail SMTP depende de configuração válida. O lembrete de encomendas pode ser configurado, mas o envio periódico automático ainda não está implementado.
@@ -34,3 +34,4 @@ Os dados ficam em `%LOCALAPPDATA%\\QuintaDeTambore\\portaria.json`; fotos cifrad
 ## Compilar
 
 Requer .NET 10 SDK no Windows. O workflow `.github/workflows/release.yml` gera o executável autocontido e publica o instalador em Releases a cada atualização na branch `main`.
+
