@@ -2,6 +2,7 @@ name: Build Windows installer
 
 on:
   push:
+    branches: [main]
     tags: ["v*.*.*"]
 
 permissions:
@@ -18,7 +19,7 @@ jobs:
       - name: Set version
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart('v')
+          if ("${{ github.ref_type }}" -eq "tag") { $version = "${{ github.ref_name }}".TrimStart('v') } else { $version = "0.1.0" }
           "VERSION=$version" >> $env:GITHUB_ENV
       - name: Publish app payload
         run: dotnet publish QuintaTambore.Windows/QuintaTambore.Windows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish/app
@@ -27,6 +28,9 @@ jobs:
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.VERSION }}
+          name: Portaria Quinta de Tamboré v${{ env.VERSION }}
+          overwrite_files: true
           generate_release_notes: true
           files: publish/installer/Instalar-Portaria-Quinta-de-Tambore.exe
 
